@@ -1,8 +1,6 @@
-export enum Priority {
-  LOW = 'LOW',
-  MEDIUM = 'MEDIUM',
-  HIGH = 'HIGH'
-}
+import { Priority } from '@prisma/client'
+
+export { Priority }
 
 export interface Task {
   id: string

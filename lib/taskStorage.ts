@@ -1,4 +1,4 @@
-import { Task, CreateTaskRequest, Priority } from '@/types/task'
+import { Task, CreateTaskRequest } from '@/types/task'
 import { prisma } from './prisma'
 
 export class TaskStorage {
