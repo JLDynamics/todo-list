@@ -11,13 +11,13 @@ A full-featured, modern to-do list application built with Next.js, TypeScript, P
 - 🎯 **Sorting Options** - Sort by date, title, or priority
 - 📱 **Responsive Design** - Works perfectly on desktop, tablet, and mobile
 - 🚀 **Real-time Updates** - Instant UI updates for all operations
-- 💾 **Data Persistence** - SQLite database with Prisma ORM
+- 💾 **Data Persistence** - PostgreSQL database with Prisma ORM
 
 ## Tech Stack
 
 - **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS
 - **Backend**: Next.js API routes
-- **Storage**: In-memory storage (demo-ready, easily upgradeable to database)
+- **Storage**: PostgreSQL database with Prisma ORM
 - **Deployment**: Vercel-optimized
 - **Styling**: Tailwind CSS with responsive design
 
@@ -27,6 +27,7 @@ A full-featured, modern to-do list application built with Next.js, TypeScript, P
 
 - Node.js 18.x or later
 - npm or yarn
+- PostgreSQL database (local or cloud)
 
 ### Installation
 
@@ -41,24 +42,50 @@ cd todo-list
 npm install
 ```
 
-3. Start the development server:
+3. Set up the database:
+   - Copy `.env.example` to `.env`
+   - Update `DATABASE_URL` with your PostgreSQL connection string
+   - Run database migrations:
+```bash
+npx prisma db push
+```
+
+4. Start the development server:
 ```bash
 npm run dev
 ```
 
-4. Open [http://localhost:3000](http://localhost:3000) in your browser.
+5. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 **Note**: This version uses in-memory storage for demo purposes. Data resets on server restart.
 
 ## Deployment to Vercel
 
-### Method 1: Automatic Deployment (Recommended)
+### Prerequisites
+
+- Vercel account
+- Vercel Postgres database
+
+### Setup Vercel Postgres
+
+1. In your Vercel dashboard, go to the Storage tab
+2. Create a new Postgres database
+3. Copy the connection string (it will look like `postgresql://...`)
+
+### Deploy
+
+#### Method 1: Automatic Deployment (Recommended)
 
 1. Push your code to GitHub
 2. Connect your GitHub repository to Vercel
-3. Vercel will automatically deploy on every push to main branch
+3. Add the `DATABASE_URL` environment variable in Vercel dashboard with your Postgres connection string
+4. Vercel will automatically deploy on every push to main branch
+5. After first deployment, run the database migration in Vercel:
+   - Go to your project in Vercel dashboard
+   - Go to Storage → Postgres → your database
+   - Run `prisma db push` in the database console, or use the Vercel CLI to run migrations
 
-### Method 2: Manual Deployment
+#### Method 2: Manual Deployment
 
 1. Install Vercel CLI:
 ```bash
@@ -71,14 +98,13 @@ vercel
 ```
 
 3. Follow the prompts to configure your deployment
+4. Set the `DATABASE_URL` environment variable during setup
 
 ### Environment Variables
 
-No environment variables are required for this demo version.
-
-For production database integration, you would add:
+Required for production:
 ```
-DATABASE_URL="your-database-connection-string"
+DATABASE_URL="your-vercel-postgres-connection-string"
 ```
 
 ## API Routes
