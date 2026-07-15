@@ -1,171 +1,237 @@
-# To-Do List App
+# TaskFlow
 
-A full-featured, modern to-do list application built with Next.js, TypeScript, Prisma, and Tailwind CSS. Features real-time task management with GitHub sync and deployment to Vercel.
+TaskFlow is a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server for personal tasks and schedules. Claude Code interprets requests such as “remind me to submit expenses tomorrow” and calls TaskFlow's structured tools. TaskFlow owns validation, business rules, and SQLite persistence.
 
-## Features
+TaskFlow deliberately does not store journal entries. On macOS it can mirror tasks one way into Apple Reminders and events one way into Apple Calendar. Google Calendar is not connected.
 
-- ✅ **Create, Edit, Delete Tasks** - Full CRUD operations for task management
-- 🏷️ **Priority Levels** - Organize tasks with Low, Medium, and High priority
-- 🔍 **Search & Filter** - Find tasks by keyword and filter by status (All/Active/Completed)
-- 📊 **Progress Tracking** - Visual progress bar and completion statistics
-- 🎯 **Sorting Options** - Sort by date, title, or priority
-- 📱 **Responsive Design** - Works perfectly on desktop, tablet, and mobile
-- 🚀 **Real-time Updates** - Instant UI updates for all operations
-- 💾 **Data Persistence** - PostgreSQL database with Prisma ORM
+## What it provides
 
-## Tech Stack
+- Create, list, update, complete, and delete tasks
+- Low, medium, and high task priorities
+- Pending, in-progress, completed, and cancelled task states
+- Due-date filtering and text search
+- One-way task synchronization from TaskFlow to Apple Reminders on macOS
+- Create, list, update, and delete scheduled events
+- Add one or more explicit alerts to scheduled events
+- One-way event synchronization from TaskFlow to Apple Calendar on macOS
+- Event-window filtering with correct overlap behavior
+- Local SQLite storage with no external account or database
+- Validation for IDs, text lengths, enum values, and event time ranges
 
-- **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS
-- **Backend**: Next.js API routes
-- **Storage**: PostgreSQL database with Prisma ORM
-- **Deployment**: Vercel-optimized
-- **Styling**: Tailwind CSS with responsive design
+## Architecture
 
-## Getting Started
+```text
+Natural-language request
+        ↓
+Claude Code
+        ↓ MCP tool call
+taskflow/server.py          MCP interface
+        ↓
+taskflow/service.py         business rules and validation
+        ├─→ taskflow/database.py → data/taskflow.db
+        ├─→ Apple Reminders adapter → osascript → Reminders.app/iCloud
+        └─→ Apple Calendar adapter → osascript → Calendar.app/iCloud
+```
 
-### Prerequisites
+The language model handles natural-language interpretation. TaskFlow does not embed an LLM or attempt to parse phrases like “next Friday” itself.
 
-- Node.js 18.x or later
-- npm or yarn
-- PostgreSQL database (local or cloud)
+## Requirements
 
-### Installation
+- Python 3.11 or newer
+- [uv](https://docs.astral.sh/uv/)
+- Claude Code, or another MCP client that supports stdio servers
 
-1. Clone the repository:
+## Install and test
+
 ```bash
-git clone <your-repo-url>
-cd todo-list
+uv sync
+uv run pytest
 ```
 
-2. Install dependencies:
+Run the server directly over stdio:
+
 ```bash
-npm install
+TASKFLOW_DB_PATH=./data/taskflow.db uv run taskflow
 ```
 
-3. Set up the database:
-   - Copy `.env.example` to `.env`
-   - Update `DATABASE_URL` with your PostgreSQL connection string
-   - Run database migrations:
+The process waits for MCP messages on standard input; it is normal for it to appear idle when started manually.
+
+## Connect Claude Code
+
+The repository includes a project-scoped `.mcp.json`. Open Claude Code in this directory, approve the `taskflow` server when prompted, then check it with:
+
 ```bash
-npx prisma db push
+claude mcp get taskflow
 ```
 
-4. Start the development server:
+To register it manually instead, replace both paths below with the absolute project path:
+
 ```bash
-npm run dev
+claude mcp add --scope project taskflow \
+  -e TASKFLOW_DB_PATH=/absolute/path/to/taskflow/data/taskflow.db \
+  -e TASKFLOW_APPLE_CALENDAR_ENABLED=true \
+  -e TASKFLOW_APPLE_CALENDAR_NAME=TaskFlow \
+  -e TASKFLOW_APPLE_REMINDERS_ENABLED=true \
+  -e TASKFLOW_APPLE_REMINDERS_LIST_NAME=TaskFlow \
+  -- uv run --directory /absolute/path/to/taskflow taskflow
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+Example Claude requests:
 
-**Note**: This version uses in-memory storage for demo purposes. Data resets on server restart.
+- “Add a high-priority task to submit my expense report tomorrow at 4 PM.”
+- “What tasks are still pending this week?”
+- “Mark task 12 as completed.”
+- “Schedule a project review next Tuesday from 10 to 11 at the office.”
+- “Schedule a project review and alert me one day and one hour before.”
+- “What is on my schedule tomorrow?”
 
-## Deployment to Vercel
+## Enable Apple Reminders synchronization
 
-### Prerequisites
+The included `.mcp.json` already enables the macOS adapter and targets a Reminders list named `TaskFlow`.
 
-- Vercel account
-- Vercel Postgres database
+1. Open Reminders.app.
+2. Create a list named exactly `TaskFlow` under iCloud or “On My Mac.”
+3. Restart Claude Code so the MCP server reloads its configuration.
+4. Ask Claude to create a test task with a due date and time.
+5. Accept the macOS prompt allowing the requesting app to control Reminders.
 
-### Setup Vercel Postgres
+This prototype is outbound-only:
 
-1. In your Vercel dashboard, go to the Storage tab
-2. Create a new Postgres database
-3. Copy the connection string (it will look like `postgresql://...`)
-
-### Deploy
-
-#### Method 1: Automatic Deployment (Recommended)
-
-1. Push your code to GitHub
-2. Connect your GitHub repository to Vercel
-3. Add the `DATABASE_URL` environment variable in Vercel dashboard with your Postgres connection string
-4. Vercel will automatically deploy on every push to main branch
-5. After first deployment, run the database migration in Vercel:
-   - Go to your project in Vercel dashboard
-   - Go to Storage → Postgres → your database
-   - Run `prisma db push` in the database console, or use the Vercel CLI to run migrations
-
-#### Method 2: Manual Deployment
-
-1. Install Vercel CLI:
-```bash
-npm i -g vercel
+```text
+Claude/TaskFlow → Reminders.app → iCloud and your Apple devices
 ```
 
-2. Deploy to Vercel:
-```bash
-vercel
+New tasks created through TaskFlow are mirrored to Reminders. Updating, completing, reopening, or deleting those TaskFlow tasks makes the same change in Reminders. Edits made directly in Reminders do not return to TaskFlow, and `list_tasks` reads SQLite.
+
+A task's `due_at` becomes both its due time and alert time in Reminders. macOS/iOS delivers the notification according to your Reminders notification settings. Tasks without `due_at` have no time-based alert. TaskFlow maps high, medium, and low priorities to the equivalent Apple priority levels.
+
+Each synchronized task reports `sync_status` using the same `synced`, `pending`, `failed`, and `local` meanings described for Calendar below. Existing tasks created before this integration remain local; create a new task through TaskFlow to synchronize it.
+
+See [Apple Reminders prototype](docs/apple-reminders.md) for field mappings and troubleshooting.
+
+## Enable Apple Calendar synchronization
+
+The included `.mcp.json` already enables the macOS adapter and targets a calendar named `TaskFlow`.
+
+1. Open Calendar.app.
+2. Create a writable calendar named exactly `TaskFlow` under iCloud or “On My Mac.”
+3. Restart Claude Code so the MCP server reloads its configuration.
+4. Ask Claude to create a test event.
+5. Accept the macOS prompt allowing the requesting app to control Calendar.
+
+If permission was previously denied, open **System Settings → Privacy & Security → Automation** and allow Calendar access for Claude, Terminal, or the Python process shown there.
+
+This prototype is outbound-only:
+
+```text
+Claude/TaskFlow → Calendar.app → iCloud and your Apple devices
 ```
 
-3. Follow the prompts to configure your deployment
-4. Set the `DATABASE_URL` environment variable during setup
+Events created, changed, or deleted through TaskFlow are mirrored to Calendar. Edits made directly in Calendar do not return to TaskFlow. TaskFlow remains the source of truth and `list_events` reads SQLite.
 
-### Environment Variables
+TaskFlow also mirrors its explicit alert list into Calendar display alerts. Updating an event replaces its Calendar alerts with the list stored by TaskFlow.
 
-Required for production:
+Each event reports `sync_status`:
+
+- `synced` — Apple Calendar accepted the change.
+- `pending` — synchronization is in progress.
+- `failed` — the local event was preserved and `sync_error` explains the problem.
+- `local` — the event was created while Apple Calendar integration was disabled.
+
+TaskFlow puts a private `taskflow://event/<id>` marker in the Calendar event URL field. That makes create retries idempotent and helps avoid duplicate Calendar events.
+
+See [Apple Calendar prototype](docs/apple-calendar.md) for behavior and troubleshooting.
+
+## MCP tools
+
+| Tool | Purpose |
+| --- | --- |
+| `create_task` | Create a task with an optional description, due time, and priority |
+| `list_tasks` | Filter tasks by status, priority, due-time range, or text |
+| `update_task` | Change task fields or status; can explicitly clear description/due time |
+| `delete_task` | Permanently delete a task |
+| `create_event` | Create a timed or all-day event |
+| `list_events` | List events overlapping a time window or matching text |
+| `update_event` | Change event details while enforcing a valid time range |
+| `delete_event` | Permanently delete an event |
+
+Task statuses are `pending`, `in_progress`, `completed`, and `cancelled`. Priorities are `low`, `medium`, and `high`.
+
+Event alerts use `alert_minutes_before`, a list of whole minutes before the event starts:
+
+| Alert | Value |
+| --- | --- |
+| At event time | `0` |
+| 15 minutes before | `15` |
+| 1 hour before | `60` |
+| 1 day before | `1440` |
+
+`[15, 60, 1440]` creates three alerts. During an update, omitting the field leaves alerts unchanged; passing `[]` removes all TaskFlow-managed alerts.
+
+## Time handling
+
+Tool timestamps must be ISO 8601 values containing a timezone offset or `Z`:
+
+```text
+2026-07-15T15:00:00-06:00
+2026-07-15T21:00:00Z
 ```
-DATABASE_URL="your-vercel-postgres-connection-string"
+
+TaskFlow normalizes timestamps to UTC before storing them. Claude Code should resolve relative phrases using the user's local timezone before calling a tool. Naive timestamps such as `2026-07-15T15:00:00` are rejected because they are ambiguous.
+
+## Data and configuration
+
+`TASKFLOW_DB_PATH` controls the SQLite file location. If unset, TaskFlow uses:
+
+```text
+~/.local/share/taskflow/taskflow.db
 ```
 
-## API Routes
+The included Claude Code configuration sets it to `./data/taskflow.db`. The `data/` database files are ignored by Git.
 
-The application provides a RESTful API:
+Apple Calendar settings:
 
-- `GET /api/tasks` - Get all tasks (with optional filtering and sorting)
-- `POST /api/tasks` - Create a new task
-- `GET /api/tasks/[id]` - Get a specific task
-- `PUT /api/tasks/[id]` - Update a task
-- `DELETE /api/tasks/[id]` - Delete a task
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TASKFLOW_APPLE_CALENDAR_ENABLED` | `false` | Enables outbound Calendar synchronization |
+| `TASKFLOW_APPLE_CALENDAR_NAME` | `TaskFlow` | Exact writable calendar name to target |
 
-### Query Parameters for GET /api/tasks:
+Apple Reminders settings:
 
-- `filter`: 'all' | 'active' | 'completed'
-- `sort`: 'date' | 'title' | 'priority'
-- `search`: string (searches title and description)
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TASKFLOW_APPLE_REMINDERS_ENABLED` | `false` | Enables outbound Reminders synchronization |
+| `TASKFLOW_APPLE_REMINDERS_LIST_NAME` | `TaskFlow` | Exact Reminders list name to target |
 
-## Project Structure
+SQLite uses write-ahead logging and a busy timeout for safe local access. The schema is created automatically the first time the server runs.
 
-```
-├── app/
-│   ├── api/tasks/          # API routes for task operations
-│   ├── globals.css         # Global styles
-│   ├── layout.tsx          # Root layout
-│   └── page.tsx            # Main page component
-├── components/
-│   ├── AddTaskForm.tsx     # Form for creating new tasks
-│   ├── TaskFilters.tsx     # Filtering and search controls
-│   ├── TaskItem.tsx        # Individual task display and editing
-│   └── TaskList.tsx        # Task list container
-├── hooks/
-│   └── useTasks.ts         # Custom hook for task management
-├── lib/
-│   └── prisma.ts           # Prisma client configuration
-├── prisma/
-│   └── schema.prisma       # Database schema
-├── types/
-│   └── task.ts             # TypeScript type definitions
-└── public/                 # Static assets
+## Project structure
+
+```text
+taskflow/
+├── database.py                SQLite schema and connection handling
+├── integrations/
+│   ├── apple_calendar.py      Python automation adapter
+│   ├── apple_calendar.js      Calendar.app JXA operations
+│   ├── apple_reminders.py     Python automation adapter
+│   ├── apple_reminders.js     Reminders.app JXA operations
+│   └── base.py                integration interface
+├── server.py                  MCP server and eight tool definitions
+├── service.py                 task/event business logic
+└── validation.py              shared normalization and validation
+tests/                service, validation, and MCP tool tests
+.mcp.json             project-scoped Claude Code configuration
+CLAUDE.md             guidance for Claude's use of TaskFlow
+pyproject.toml        Python package and dependency configuration
 ```
 
-## Contributing
+## Deliberately deferred
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature-name`
-3. Make your changes
-4. Commit your changes: `git commit -m 'Add some feature'`
-5. Push to the branch: `git push origin feature-name`
-6. Open a pull request
+- Two-way Apple Calendar synchronization
+- Two-way Apple Reminders synchronization
+- Google Calendar integration
+- Schedule conflict detection
+- Recurring tasks and events
+- Multi-user accounts or remote sync
 
-## License
-
-This project is open source and available under the [MIT License](LICENSE).
-
-## Support
-
-If you encounter any issues or have questions, please open an issue on GitHub.
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+These can be added behind separate adapter modules without moving business rules into Claude prompts. A personal journal should remain its own MCP service.

@@ -1,0 +1,38 @@
+[project]
+name = "taskflow-mcp"
+version = "0.1.0"
+description = "A local MCP server for personal task and schedule management"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp[cli]>=1.18,<2",
+]
+
+[project.scripts]
+taskflow = "taskflow.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=5",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["taskflow"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["taskflow"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+

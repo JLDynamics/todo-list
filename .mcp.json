@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "taskflow": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "taskflow"],
+      "env": {
+        "TASKFLOW_DB_PATH": "./data/taskflow.db",
+        "TASKFLOW_APPLE_CALENDAR_ENABLED": "true",
+        "TASKFLOW_APPLE_CALENDAR_NAME": "TaskFlow",
+        "TASKFLOW_APPLE_REMINDERS_ENABLED": "true",
+        "TASKFLOW_APPLE_REMINDERS_LIST_NAME": "TaskFlow"
+      }
+    }
+  }
+}

@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+.coverage
+htmlcov/
+.pytest_cache/
 
 # next.js
 /.next/
@@ -23,6 +26,10 @@
 # misc
 .DS_Store
 *.pem
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
 
 # debug
 npm-debug.log*
@@ -32,6 +39,12 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# local TaskFlow data
+/data/*.db
+/data/*.db-shm
+/data/*.db-wal
 
 # vercel
 .vercel
